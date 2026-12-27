@@ -123,17 +123,20 @@
    SETTINGS: the only things you are likely to want to change
    ====================================================================== */
 
-// The published Google Sheet, in CSV form.
-const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTW5ezmsXR-pMkecsxY-mF1I8mIhpsXc_YHvh_1lPQnrJdcEoPssZyfeURFawOVHhNORiBfpd-6dxBX/pub?output=csv";
+// The Google Sheet, in CSV form. The sheet must stay shared as "Anyone with the
+// link: Viewer". The gid at the end says which tab to read. (The "Publish to web"
+// link is not used because Google mixes up old and new copies of it.)
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/10674zRzqrSc_gO7CNwywQuDg_XX-yRFinAFtANWRuXw/export?format=csv&gid=0";
 
 // Google only shares the sheet with pages that are on a website. When this file is
 // opened straight from a computer (a file:// address), these saved numbers from
 // December 27, 2026 are shown instead, with a note saying so. Never used online.
 const PREVIEW_CSV = `Visited Temples,,,Ordinances completed,
 Name,Total,,Type,Total
-jordan river,1,,Baptism,12
-provo,12,,Endowment,2
-salt lake,1,,,`;
+jordan river,1204,,Baptism,669
+provo,669,,Endowment,1232
+salt lake,93,,Initiatory,5
+,,,Sealing,60`;
 
 // How many tiles fill the whole temple. One tile = one ordinance.
 const GOAL = 2027;
@@ -403,7 +406,7 @@ const isLocalFile = location.protocol === "file:";
 // Get the sheet's CSV text: live on a website, saved numbers in a local preview.
 async function loadSheet() {
   if (isLocalFile) return PREVIEW_CSV;
-  const response = await fetch(SHEET_URL);
+  const response = await fetch(SHEET_URL, { cache: "no-store" });  // always ask for a fresh copy
   if (!response.ok) throw new Error(`Google Sheets answered ${response.status}`);
   return response.text();
 }
