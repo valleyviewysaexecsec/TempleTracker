@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Temple Tracker</title>
+<style>
+  /* ---------- Colors and font: change these to match your site ---------- */
+  :root {
+    --page:  #ffffff;   /* page background (use "transparent" to show the host site) */
+    --ink:   #1d2b38;   /* main text and the temple outline */
+    --muted: #596775;   /* secondary text */
+    --line:  #d5dce3;   /* divider lines */
+    --stone: #f1f4f7;   /* temple wall behind the tiles */
+    --empty: #dde4ea;   /* tiles that have not been earned yet */
+    --gold:  #c79a2b;   /* the statue on the tallest spire */
+    --font:  Optima, Candara, "Gill Sans", "Segoe UI", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 20px;
+    background: var(--page);
+    color: var(--ink);
+    font: 17px/1.45 var(--font);
+  }
+
+  /* ---------- Layout: one column on phones, two on wider screens ---------- */
+  main {
+    display: grid;
+    gap: 28px 48px;
+    max-width: 1040px;
+    margin: 0 auto;
+    grid-template-areas: "totals" "temple" "lists";
+  }
+  .totals { grid-area: totals; }
+  .temple { grid-area: temple; margin: 0; }
+  .lists  { grid-area: lists; }
+  @media (min-width: 720px) {
+    main {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "temple totals" "temple lists";
+    }
+  }
+
+  /* ---------- Headline numbers ---------- */
+  .totals { display: flex; gap: 36px; margin: 0; }
+  .totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .totals dt { color: var(--muted); line-height: 1.25; }
+  .totals dd { margin: 0; font-size: 58px; line-height: 1.05; }
+
+  /* ---------- Temple picture ---------- */
+  .temple svg { display: block; width: 100%; height: auto; }
+  .temple figcaption { margin-top: 10px; text-align: center; color: var(--muted); }
+
+  /* ---------- Ordinance and temple lists ---------- */
+  h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  section + section { margin-top: 28px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li .name::first-letter { text-transform: uppercase; }
+  #temple-list .name { text-transform: capitalize; }   /* "jordan river" shows as "Jordan River" */
+  li .count { font-variant-numeric: tabular-nums; }
+  .swatch { width: 14px; height: 14px; border-radius: 2px; flex: none; }
+
+  button {
+    margin-top: 12px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--ink);
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: var(--stone); }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  #message { max-width: 1040px; margin: 0 auto 20px; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<p id="message" role="status">Loading temple stats…</p>
+
+<main id="stats" hidden>
+  <dl class="totals">
+    <div><dt>ordinances completed</dt><dd id="ordinance-total"></dd></div>
+    <div><dt id="temple-label">temples visited</dt><dd id="temple-total"></dd></div>
+  </dl>
+
+  <figure class="temple">
+    <svg id="temple" role="img" viewBox="-4 -4 238 238"></svg>
+    <figcaption id="progress"></figcaption>
+  </figure>
+
+  <div class="lists">
+    <section>
+      <h2>Ordinances</h2>
+      <ul id="ordinance-list"></ul>
+    </section>
+    <section>
+      <h2 id="temples-heading">Temples</h2>
+      <ul id="temple-list"></ul>
+      <button id="toggle" type="button" aria-expanded="false" aria-controls="temple-list" hidden></button>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ======================================================================
+   SETTINGS: the only things you are likely to want to change
+   ====================================================================== */
+
+// The published Google Sheet, in CSV form.
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTW5ezmsXR-pMkecsxY-mF1I8mIhpsXc_YHvh_1lPQnrJdcEoPssZyfeURFawOVHhNORiBfpd-6dxBX/pub?output=csv";
+
+// Google only shares the sheet with pages that are on a website. When this file is
+// opened straight from a computer (a file:// address), these saved numbers from
+// December 27, 2026 are shown instead, with a note saying so. Never used online.
+const PREVIEW_CSV = `Visited Temples,,,Ordinances completed,
+Name,Total,,Type,Total
+jordan river,1,,Baptism,12
+provo,12,,Endowment,2
+salt lake,1,,,`;
+
+// How many tiles fill the whole temple. One tile = one ordinance.
+const GOAL = 2027;
+
+// How many temples show before the "Show all" button is pressed.
+const TOP_COUNT = 5;
+
+// Tile colors. The first ordinance type in the sheet gets the first color, and
+// so on, so add new types at the BOTTOM of the sheet to keep existing colors.
+const COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
+const EXTRA_COLOR = "#7b8794";   // shared by any types after the eighth
+
+
+/* ======================================================================
+   READING THE SHEET
+   ====================================================================== */
+
+// Turn CSV text into rows of cells. Handles quoted cells such as "Provo, Utah".
+function parseCSV(text) {
+  const rows = [[]];
+  // Each match is one cell plus whatever ends it: a comma, a new line, or the end.
+  const cellPattern = /(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r?\n|$)/g;
+  for (const [, quoted, plain, ending] of text.matchAll(cellPattern)) {
+    const cell = quoted !== undefined ? quoted.replace(/""/g, '"') : plain;
+    rows.at(-1).push(cell.trim());
+    if (ending === "") break;             // reached the end of the file
+    if (ending !== ",") rows.push([]);    // a line break starts a new row
+  }
+  return rows;
+}
+
+// Read one two-column table by finding its heading cell ("Name" or "Type").
+// Searching for the heading means the tables can grow, or move, freely.
+function readTable(rows, heading) {
+  const top = rows.findIndex(row => row.some(cell => cell.toLowerCase() === heading));
+  if (top === -1) throw new Error(`No "${heading}" column found in the sheet`);
+  const column = rows[top].findIndex(cell => cell.toLowerCase() === heading);
+
+  const totals = new Map();
+  for (const row of rows.slice(top + 1)) {
+    const name = row[column] || "";
+    const count = Math.floor(Number((row[column + 1] || "").replace(/,/g, "")));
+    if (!name || !(count > 0)) continue;  // skip blank or unfinished rows
+
+    // If the same name is listed twice (in any letter case), add them together.
+    const key = name.toLowerCase();
+    const entry = totals.get(key) || { name, count: 0 };
+    entry.count += count;
+    totals.set(key, entry);
+  }
+  return [...totals.values()];
+}
+
+
+/* ======================================================================
+   THE TEMPLE SHAPE
+   Measured upward from the ground, in rough feet. The building is a stack
+   of simple shapes: [center x, bottom y, top y, bottom width, top width].
+   ====================================================================== */
+
+const WIDTH = 230;     // total width of the building
+const HEIGHT = 230;    // total height of the drawing, statue included
+
+// Six towers: [center x, wall height, spire tip height]. West end on the left,
+// east end on the right. The middle tower of each group is the tallest.
+const TOWERS = [
+  [ 15, 116, 180], [ 43, 132, 200], [ 71, 116, 180],
+  [159, 122, 188], [187, 140, 212], [215, 122, 188],
+];
+
+const SHAPES = [
+  [115, 0, 5, 230, 230],       // stone base
+  [115, 5, 98, 218, 218],      // main walls
+];
+// Notched battlements along the roof between the two groups of towers.
+for (let x = 88; x <= 142; x += 9) SHAPES.push([x, 98, 102, 5, 5]);
+
+for (const [x, wall, tip] of TOWERS) {
+  SHAPES.push(
+    [x, 5, wall, 25, 25],                  // tower wall
+    [x, wall, wall + 17, 17, 17],          // narrower upper stage
+    [x, wall + 17, wall + 19, 19, 19],     // small ledge under the spire
+    [x, wall + 19, tip, 15, 1],            // spire
+    // Slim pinnacles on the shoulders of the tower and of the upper stage.
+    [x - 11, wall, wall + 11, 3.4, 0.4], [x + 11, wall, wall + 11, 3.4, 0.4],
+    [x - 8, wall + 19, wall + 27, 2.6, 0.3], [x + 8, wall + 19, wall + 27, 2.6, 0.3],
+  );
+}
+
+// Is this point inside any of the shapes above, or within "margin" of their sides?
+function insideTemple(px, py, margin) {
+  return SHAPES.some(([x, y0, y1, w0, w1]) => {
+    if (py < y0 || py > y1) return false;
+    const widthHere = w0 + (w1 - w0) * (py - y0) / (y1 - y0);
+    return Math.abs(px - x) <= widthHere / 2 + margin;
+  });
+}
+
+// Lay a square grid over the temple and keep each tile that is mostly inside.
+// The small margin lets tiles reach the slanted edges, where the drawing trims them.
+// Tiles come back in building order: bottom row first, left to right.
+function layTiles(size) {
+  const tiles = [];
+  for (let y = 0; y < HEIGHT; y += size) {
+    for (let x = 0; x < WIDTH; x += size) {
+      if (insideTemple(x + size / 2, y + size / 2, size * 0.3)) tiles.push([x, y]);
+    }
+  }
+  return tiles;
+}
+
+// Shrink the tiles until exactly GOAL of them fit: big steps while far off, then
+// a hair at a time.
+function findTiles() {
+  let size = Math.sqrt(WIDTH * HEIGHT / GOAL);  // definitely too big to start
+  let tiles = layTiles(size);
+  while (tiles.length < GOAL) {
+    size *= Math.min(0.9999, (tiles.length / GOAL) ** 0.25);
+    tiles = layTiles(size);
+  }
+  // If a step jumped just past GOAL, leave the extra spots at the top untiled.
+  return { size, tiles: tiles.slice(0, GOAL) };
+}
+
+
+/* ======================================================================
+   DRAWING THE TEMPLE
+   ====================================================================== */
+
+// SVG measures downward from the top, so flip our upward measurements.
+const flip = y => HEIGHT - y;
+
+// Path for one of the SHAPES.
+const shapePath = ([x, y0, y1, w0, w1]) =>
+  `M${x - w0 / 2} ${flip(y0)}L${x - w1 / 2} ${flip(y1)}H${x + w1 / 2}L${x + w0 / 2} ${flip(y0)}Z`;
+
+// Path for a window with a rounded top.
+const archPath = (x, y, w, h) =>
+  `M${x - w / 2} ${flip(y)}V${flip(y + h)}a${w / 2} ${w / 2} 0 0 1 ${w} 0V${flip(y)}Z`;
+
+// Path for a round window.
+const roundPath = (x, y, r) =>
+  `M${x - r} ${flip(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+
+// Decide how many tiles each ordinance type gets. Normally that is exactly its
+// count. Past GOAL, the full temple is shared out in proportion instead.
+function shareTiles(ordinances, total) {
+  let seen = 0, used = 0;
+  return ordinances.map(({ count }) => {
+    seen += count;
+    const end = total <= GOAL ? seen : Math.round(seen / total * GOAL);
+    const share = end - used;
+    used = end;
+    return share;
+  });
+}
+
+function drawTemple(ordinances, total) {
+  const { size, tiles } = findTiles();
+  const gap = size * 0.12;  // thin line of stone showing between tiles
+
+  // One path can hold many tiles, which keeps the page light.
+  const tilePath = list => list.map(([x, y]) =>
+    `M${(x + gap / 2).toFixed(2)} ${flip(y + size - gap / 2).toFixed(2)}` +
+    `h${(size - gap).toFixed(2)}v${(size - gap).toFixed(2)}h${(gap - size).toFixed(2)}z`).join("");
+
+  // Hand out tiles one ordinance type at a time, from the ground up.
+  let next = 0;
+  const filled = shareTiles(ordinances, total).map((share, i) => {
+    const mine = tiles.slice(next, next += share);
+    return `<path d="${tilePath(mine)}" fill="${colorFor(i)}"/>`;
+  }).join("");
+  const empty = `<path d="${tilePath(tiles.slice(next))}" fill="var(--empty)"/>`;
+
+  // Windows and stonework, drawn over the tiles.
+  let windows = "", lines = "";
+  for (const [x, wall] of TOWERS) {
+    for (let y = 16; y + 20 < wall; y += 26) windows += archPath(x, y, 5, 12);
+    windows += archPath(x, wall + 4, 4, 7);
+    lines += `M${x - 12.5} ${flip(5)}V${flip(wall)}H${x + 12.5}V${flip(5)}`;
+    lines += `M${x - 8.5} ${flip(wall + 17)}h17`;
+  }
+  for (const x of [93, 107.7, 122.3, 137]) {
+    windows += archPath(x, 14, 6.5, 17) + roundPath(x, 45, 3) +
+               archPath(x, 55, 6.5, 17) + roundPath(x, 86, 3);
+  }
+  for (const x of [100.3, 115, 129.7]) lines += `M${x} ${flip(5)}V${flip(98)}`;
+  lines += `M0 ${flip(5)}H${WIDTH}M83.5 ${flip(98)}H146.5`;
+
+  // A small finial on every spire, and a gold statue on the tallest one.
+  const finials = TOWERS.map(([x, , tip]) =>
+    `<path d="M${x} ${flip(tip)}v-5" stroke="var(--ink)" stroke-width="1"/>`).join("");
+  const statue =
+    `<g transform="translate(187 ${flip(216)})" fill="var(--gold)" stroke="var(--gold)" stroke-linecap="round">
+       <circle cy="0" r="1.9"/><path d="M-1.7 -1L-1 -8.5h2L1.7 -1z"/><circle cy="-10.2" r="1.3"/>
+       <path d="M.8 -7.8L3 -9.4L1 -10L7.5 -11.4" fill="none" stroke-width=".8"/>
+     </g>`;
+
+  const outline = SHAPES.map(shapePath).join("");
+  const svg = document.getElementById("temple");
+  svg.innerHTML = `
+    <clipPath id="walls"><path d="${outline}"/></clipPath>
+    <!-- A thick stroke, half hidden by the wall on top, leaves only the outer outline -->
+    <path d="${outline}" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="${outline}" fill="var(--stone)"/>
+    <g clip-path="url(#walls)">${empty}${filled}</g>
+    <path d="${lines}" fill="none" stroke="var(--ink)" stroke-width=".7" opacity=".55"/>
+    <path d="${windows}" fill="var(--page)" fill-opacity=".8" stroke="var(--ink)" stroke-width=".8"/>
+    ${finials}${statue}`;
+
+  const summary = `${Math.min(total, GOAL).toLocaleString()} of ${GOAL.toLocaleString()} tiles filled`;
+  svg.setAttribute("aria-label", `Salt Lake Temple, ${summary}`);
+  document.getElementById("progress").textContent = summary;
+}
+
+
+/* ======================================================================
+   FILLING IN THE PAGE
+   ====================================================================== */
+
+const colorFor = index => COLORS[index] || EXTRA_COLOR;
+
+// Build one list row. Using textContent keeps odd characters in the sheet harmless.
+function makeRow({ name, count }, color) {
+  const row = document.createElement("li");
+  if (color) {
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = color;
+    row.append(swatch);
+  }
+  for (const [className, text] of [["name", name], ["count", count.toLocaleString()]]) {
+    const span = document.createElement("span");
+    span.className = className;
+    span.textContent = text;
+    row.append(span);
+  }
+  return row;
+}
+
+function showTemples(temples) {
+  const list = document.getElementById("temple-list");
+  const heading = document.getElementById("temples-heading");
+  const button = document.getElementById("toggle");
+  let expanded = false;
+
+  // Highest total first; ties are alphabetical.
+  temples.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  function update() {
+    const visible = expanded ? temples : temples.slice(0, TOP_COUNT);
+    list.replaceChildren(...visible.map(temple => makeRow(temple)));
+    const shortened = temples.length > TOP_COUNT && !expanded;
+    heading.textContent = shortened ? `Top ${TOP_COUNT} temples` : "Temples";
+    button.textContent = expanded ? `Show top ${TOP_COUNT}` : `Show all ${temples.length} temples`;
+    button.setAttribute("aria-expanded", expanded);
+  }
+
+  button.hidden = temples.length <= TOP_COUNT;  // nothing to expand yet
+  button.onclick = () => { expanded = !expanded; update(); };
+  update();
+}
+
+// True when the file was opened from a computer instead of a website.
+const isLocalFile = location.protocol === "file:";
+
+// Get the sheet's CSV text: live on a website, saved numbers in a local preview.
+async function loadSheet() {
+  if (isLocalFile) return PREVIEW_CSV;
+  const response = await fetch(SHEET_URL);
+  if (!response.ok) throw new Error(`Google Sheets answered ${response.status}`);
+  return response.text();
+}
+
+async function start() {
+  const message = document.getElementById("message");
+  try {
+    const rows = parseCSV(await loadSheet());
+
+    const temples = readTable(rows, "name");
+    const ordinances = readTable(rows, "type");
+    const total = ordinances.reduce((sum, item) => sum + item.count, 0);
+
+    document.getElementById("ordinance-total").textContent = total.toLocaleString();
+    document.getElementById("temple-total").textContent = temples.length.toLocaleString();
+    document.getElementById("temple-label").textContent =
+      temples.length === 1 ? "temple visited" : "temples visited";
+    document.getElementById("ordinance-list")
+      .replaceChildren(...ordinances.map((item, i) => makeRow(item, colorFor(i))));
+    showTemples(temples);
+    drawTemple(ordinances, total);
+
+    message.hidden = !isLocalFile;
+    message.textContent = "Preview with saved numbers from December 27, 2026. " +
+      "Live numbers from the Google Sheet appear once this page is on a website.";
+    document.getElementById("stats").hidden = false;
+  } catch (error) {
+    console.error(error);  // details for whoever is debugging
+    message.textContent = "The temple stats couldn't be loaded. Refresh the page to try again.";
+    // A "sandboxed" embed hides this page's address, so Google refuses to share the sheet.
+    if (self.origin === "null") {
+      message.textContent = "The temple stats can't load inside this sandboxed embed. " +
+        "Add allow-same-origin to the iframe's sandbox setting.";
+    }
+  }
+}
+
+start();
+</script>
+</body>
+</html>
