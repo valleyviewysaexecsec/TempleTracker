@@ -13,6 +13,7 @@
     --line:  #d5dce3;   /* divider lines */
     --stone: #f1f4f7;   /* temple wall behind the tiles */
     --empty: #dde4ea;   /* tiles that have not been earned yet */
+    --action: #1f5fae;  /* the "Record a visit" button */
     --gold:  #c79a2b;   /* the statue on the tallest spire */
     --font:  Optima, Candara, "Gill Sans", "Segoe UI", system-ui, sans-serif;
   }
@@ -32,16 +33,17 @@
     gap: 28px 48px;
     max-width: 1040px;
     margin: 0 auto;
-    grid-template-areas: "totals" "temple" "lists";
+    grid-template-areas: "totals" "record" "temple" "lists";
   }
   .totals { grid-area: totals; }
+  .record { grid-area: record; }
   .temple { grid-area: temple; margin: 0; }
   .lists  { grid-area: lists; }
   @media (min-width: 720px) {
     main {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
-      grid-template-areas: "temple totals" "temple lists";
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas: "temple totals" "temple record" "temple lists";
     }
   }
 
@@ -50,15 +52,33 @@
   .totals div:first-child { grid-column: 1 / -1; }   /* ordinances get their own row */
   .totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
   .totals dt { color: var(--muted); line-height: 1.25; }
-  .totals dd { margin: 0; font-size: 44px; line-height: 1.05; }
-  .totals div:first-child dd { font-size: 64px; }
+  .totals dd { margin: 0; font-size: 2.6em; line-height: 1.05; }
+  .totals div:first-child dd { font-size: 3.8em; }
 
   /* ---------- Temple picture ---------- */
   .temple svg { display: block; width: 100%; height: auto; }
   .temple figcaption { margin-top: 10px; text-align: center; color: var(--muted); }
 
+  /* ---------- Button and QR code for the form ---------- */
+  .record { display: flex; align-items: center; gap: 24px; }
+  .record a {
+    flex: 1;
+    padding: 12px 18px;
+    border-radius: 4px;
+    background: var(--action);
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+  }
+  .record a:hover { filter: brightness(.88); }
+  .qr { width: 170px; margin: 0; text-align: center; font-size: .88em; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .qr figcaption { line-height: 1.2; }
+  /* Phones get only the button: a phone can't scan its own screen. */
+  @media (max-width: 479px) { .qr { display: none; } }
+
   /* ---------- Ordinance and temple lists ---------- */
-  h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  h2 { margin: 0 0 4px; font-size: 1.18em; font-weight: 600; }
   section + section { margin-top: 28px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li {
@@ -72,7 +92,7 @@
   li .name::first-letter { text-transform: uppercase; }
   #temple-list .name { text-transform: capitalize; }   /* "jordan river" shows as "Jordan River" */
   li .count { font-variant-numeric: tabular-nums; }
-  .swatch { width: 14px; height: 14px; border-radius: 2px; flex: none; }
+  .swatch { width: .82em; height: .82em; border-radius: 2px; flex: none; }
 
   button {
     margin-top: 12px;
@@ -86,7 +106,7 @@
     cursor: pointer;
   }
   button:hover { background: var(--stone); }
-  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button:focus-visible, .record a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
   #message { max-width: 1040px; margin: 0 auto 20px; color: var(--muted); }
   #thanks {
@@ -95,8 +115,23 @@
     padding: 18px 22px;
     border-radius: 6px;
     background: var(--stone);
-    font-size: 21px;
+    font-size: 1.24em;
     text-wrap: pretty;
+  }
+
+  /* ---------- TVs and other very wide screens: bigger text, large QR code ---------- */
+  @media (min-width: 1200px) {
+    body { padding: 2.2vw 2.6vw; font-size: max(16px, 1.15vw); }
+    main, #message, #thanks { max-width: none; }
+    main {
+      gap: 1.6vw 3.2vw;
+      grid-template-columns: 1.55fr 1fr 1fr;
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "temple totals record" "temple lists record";
+    }
+    .record { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+    .record a { flex: none; }
+    .qr { order: -1; width: auto; font-size: 1.25em; }
   }
   [hidden] { display: none !important; }
 </style>
@@ -114,6 +149,20 @@
     <div><dt id="visit-label"></dt><dd id="visit-total"></dd></div>
     <div><dt id="temple-label"></dt><dd id="temple-total"></dd></div>
   </dl>
+
+  <!-- A normal link, so inside an iframe the form opens in that same iframe -->
+  <div class="record">
+    <a href="form.html">Record a temple visit</a>
+    <!-- QR code for https://valleyviewysaexecsec.github.io/TempleTracker/form.html
+         It is a fixed picture: if the form's address changes, it needs a new one. -->
+    <figure class="qr">
+      <svg viewBox="0 0 41 41" role="img" aria-label="QR code that opens the temple visit form" shape-rendering="crispEdges">
+        <path fill="#fff" d="M0 0h41v41H0z"/>
+        <path stroke="#000" d="M4 4.5h7m2 0h7m1 0h3m3 0h1m2 0h7m-33 1h1m5 0h1m2 0h1m2 0h1m1 0h3m1 0h1m1 0h2m1 0h2m1 0h1m5 0h1m-33 1h1m1 0h3m1 0h1m4 0h2m1 0h2m1 0h1m5 0h1m2 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m7 0h1m3 0h2m1 0h3m2 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m3 0h1m2 0h4m1 0h1m1 0h4m2 0h1m1 0h3m1 0h1m-33 1h1m5 0h1m1 0h2m5 0h1m2 0h4m4 0h1m5 0h1m-33 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-24 1h1m4 0h2m1 0h3m1 0h1m1 0h2m-25 1h1m2 0h1m1 0h2m1 0h1m1 0h5m1 0h1m4 0h1m2 0h2m1 0h1m-27 1h1m1 0h3m5 0h2m4 0h2m1 0h3m1 0h4m4 0h1m-33 1h1m2 0h1m1 0h2m1 0h2m3 0h1m2 0h2m1 0h1m2 0h1m1 0h1m2 0h2m1 0h1m1 0h1m-32 1h1m1 0h2m2 0h1m1 0h1m1 0h4m5 0h2m2 0h1m3 0h2m1 0h2m-33 1h1m1 0h2m2 0h3m2 0h2m1 0h1m2 0h1m3 0h1m1 0h4m2 0h1m-29 1h3m1 0h1m1 0h2m1 0h4m5 0h3m2 0h2m1 0h2m2 0h2m-33 1h2m2 0h4m3 0h4m1 0h3m1 0h2m1 0h5m2 0h2m-27 1h1m1 0h1m5 0h1m1 0h1m1 0h1m1 0h3m1 0h1m2 0h1m1 0h1m2 0h1m-32 1h1m1 0h3m1 0h1m2 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m2 0h1m-32 1h2m2 0h2m3 0h3m1 0h1m2 0h2m3 0h1m1 0h2m2 0h1m1 0h1m1 0h1m-32 1h1m3 0h1m1 0h3m2 0h2m4 0h1m3 0h2m1 0h3m3 0h3m-33 1h1m3 0h2m5 0h3m1 0h1m1 0h2m2 0h4m2 0h1m-28 1h4m2 0h1m1 0h1m2 0h1m2 0h1m1 0h1m2 0h1m1 0h1m3 0h1m5 0h1m-28 1h2m1 0h2m4 0h2m1 0h3m1 0h1m3 0h3m2 0h1m1 0h2m-33 1h2m1 0h1m1 0h5m1 0h1m7 0h1m6 0h2m4 0h1m-32 1h1m2 0h2m1 0h1m8 0h1m1 0h1m1 0h3m1 0h2m1 0h2m2 0h1m-32 1h1m1 0h1m2 0h3m2 0h2m2 0h4m1 0h1m1 0h1m1 0h6m2 0h1m-24 1h1m8 0h1m1 0h6m3 0h2m1 0h2m-33 1h7m3 0h1m2 0h2m3 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h4m-32 1h1m5 0h1m1 0h1m1 0h5m2 0h1m2 0h3m1 0h1m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m1 0h1m5 0h1m1 0h4m1 0h6m1 0h1m-32 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h2m6 0h1m1 0h1m2 0h1m1 0h3m-31 1h1m1 0h3m1 0h1m2 0h1m2 0h1m4 0h2m5 0h1m3 0h1m3 0h1m-33 1h1m5 0h1m2 0h7m1 0h3m1 0h1m1 0h3m-26 1h7m1 0h2m5 0h1m4 0h2m2 0h2m2 0h2m1 0h1"/>
+      </svg>
+      <figcaption>Scan to record a visit</figcaption>
+    </figure>
+  </div>
 
   <figure class="temple">
     <svg id="temple" role="img" viewBox="-4 -4 238 238"></svg>
@@ -161,6 +210,9 @@ const GOAL = 2027;
 
 // How many temples show before the "Show all" button is pressed.
 const TOP_COUNT = 5;
+
+// How often an open page reads the sheet again, so a TV stays up to date.
+const REFRESH_MINUTES = 5;
 
 // Tile colors. The first ordinance type in the sheet gets the first color, and
 // so on, so add new types at the BOTTOM of the sheet to keep existing colors.
@@ -405,12 +457,12 @@ function makeRow({ name, count }, color) {
   return row;
 }
 
+let expanded = false;  // whether "Show all" is pressed; kept when the page refreshes
+
 function showTemples(temples) {
   const list = document.getElementById("temple-list");
   const heading = document.getElementById("temples-heading");
   const button = document.getElementById("toggle");
-  let expanded = false;
-
   // Highest total first; ties are alphabetical.
   temples.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
@@ -472,6 +524,8 @@ async function start() {
     document.getElementById("stats").hidden = false;
   } catch (error) {
     console.error(error);  // details for whoever is debugging
+    // If a later refresh fails, keep showing the last good numbers.
+    if (!document.getElementById("stats").hidden) return;
     message.textContent = "The temple stats couldn't be loaded. Refresh the page to try again.";
     // A "sandboxed" embed hides this page's address, so Google refuses to share the sheet.
     if (self.origin === "null") {
@@ -482,6 +536,7 @@ async function start() {
 }
 
 start();
+setInterval(start, REFRESH_MINUTES * 60 * 1000);
 </script>
 </body>
 </html>
