@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record a temple visit</title>
+<style>
+  /* Same colors and font as the stats page */
+  :root {
+    --page: #ffffff; --ink: #1d2b38; --muted: #596775; --line: #b9c3cd;
+    --stone: #f1f4f7; --button: #1f5fae; --error: #a92318;
+    --font: Optima, Candara, "Gill Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 20px; background: var(--page); color: var(--ink); font: 17px/1.45 var(--font); }
+  #entry, #status { max-width: 600px; margin-left: auto; margin-right: auto; }
+  h1 { margin: 0 0 6px; font-size: 30px; line-height: 1.2; font-weight: 600; }
+  h2 { margin: 32px 0 0; font-size: 21px; }
+  .help { margin: 2px 0 0; color: var(--muted); white-space: pre-line; }
+  fieldset { margin: 24px 0 0; padding: 0; border: 0; min-width: 0; }
+  legend { padding: 0; font-weight: 600; }
+  input[type=text], input[type=date], input[type=time], select, textarea {
+    width: 100%; min-height: 44px; margin-top: 8px; padding: 9px 11px;
+    border: 1px solid var(--line); border-radius: 4px;
+    background: var(--page); color: inherit; font: inherit;
+  }
+  input[type=date], input[type=time] { width: auto; }
+  .choice { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+  .choice input[type=radio], .choice input[type=checkbox] { width: 19px; height: 19px; margin: 0; flex: none; accent-color: var(--button); }
+  .choice input[type=text] { margin: 0; }
+  .scale { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  button {
+    min-height: 46px; margin-top: 28px; padding: 10px 24px; border: 0; border-radius: 4px;
+    background: var(--button); color: #fff; font: inherit; cursor: pointer;
+  }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid #c79a2b; outline-offset: 2px; }
+  #error { color: var(--error); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<p id="status" role="status">Loading the form…</p>
+
+<form id="entry" hidden>
+  <h1 id="title"></h1>
+  <p id="description" class="help"></p>
+  <div id="questions"></div>
+  <p id="error" role="alert" hidden></p>
+  <button id="send" type="submit">Submit</button>
+</form>
+
+<script>
+/* ---------- SETTINGS ---------- */
+
+// The web app address from Apps Script (Deploy > Manage deployments). Ends in /exec.
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9vBpzcUieM_BKCpURLrQBa-ykRVePa8emglZeb0hHHcD_BkoIqXknB4OQkREeifU/exec";
+
+// Where people go after submitting: the stats page with the thank-you message.
+const THANKS_PAGE = "index.html?thanks";
+
+// The same sheet address as in index.html. Used to wait for the new totals.
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/10674zRzqrSc_gO7CNwywQuDg_XX-yRFinAFtANWRuXw/export?format=csv&gid=0";
+
+
+/* ---------- Helpers ---------- */
+
+const $ = id => document.getElementById(id);
+let details;  // the form's questions, once loaded
+
+// Talk to Code.gs. With no answers it returns the questions; with answers it
+// saves them. Sending plain text (no extra headers) is what lets Google accept
+// a request from another website.
+async function callScript(answers) {
+  const options = answers && { method: "POST", body: JSON.stringify(answers) };
+  const response = await fetch(SCRIPT_URL, options);
+  return response.json();
+}
+
+// The sheet's current contents as text, or "" if it can't be read right now.
+async function readSheet() {
+  try {
+    const response = await fetch(SHEET_URL, { cache: "no-store" });
+    return response.ok ? await response.text() : "";
+  } catch {
+    return "";
+  }
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Small helper for building page elements. Text is always set as plain text.
+function make(tag, properties, ...children) {
+  const element = Object.assign(document.createElement(tag), properties);
+  element.append(...children);
+  return element;
+}
+
+
+/* ---------- Drawing the questions ---------- */
+
+function drawQuestion(question) {
+  const { id, type, title, help, required } = question;
+  const helpLine = help ? [make("p", { className: "help", textContent: help })] : [];
+  if (type === "heading") return make("div", {}, make("h2", { textContent: title }), ...helpLine);
+
+  const box = make("fieldset", {},
+    make("legend", { textContent: title + (required ? " *" : "") }), ...helpLine);
+
+  if (question.choices && type !== "list") {
+    // Radio buttons, checkboxes and scales: one row per choice.
+    const kind = type === "checkbox" ? "checkbox" : "radio";
+    const list = make("div", { className: type === "scale" ? "scale" : "" });
+    for (const choice of question.choices) {
+      list.append(make("label", { className: "choice" },
+        make("input", { type: kind, name: id, value: choice }), choice));
+    }
+    if (question.other) {
+      // Typing in the "Other" box selects it automatically.
+      const pick = make("input", { type: kind, name: id, value: "" });
+      pick.dataset.other = "yes";
+      const text = make("input", { type: "text", ariaLabel: `Other answer for ${title}` });
+      text.oninput = () => { pick.checked = true; };
+      list.append(make("div", { className: "choice" },
+        make("label", { className: "choice" }, pick, "Other:"), text));
+    }
+    box.append(list);
+    return box;
+  }
+
+  let input;
+  if (type === "list") {
+    input = make("select", {}, make("option", { value: "", textContent: "Choose" }),
+      ...question.choices.map(choice => make("option", { value: choice, textContent: choice })));
+  } else if (type === "paragraph") {
+    input = make("textarea", { rows: 4 });
+  } else {
+    input = make("input", { type });  // text, date or time
+  }
+  Object.assign(input, { name: id, required, ariaLabel: title });
+  box.append(input);
+  return box;
+}
+
+// Collect the answer to one question from the page.
+function readAnswer({ id, type }) {
+  const inputs = [...document.getElementsByName(id)];
+  if (!["radio", "checkbox", "scale"].includes(type)) return inputs[0].value.trim();
+  const picked = inputs.filter(input => input.checked).map(input =>
+    input.dataset.other ? input.closest("div.choice").querySelector("input[type=text]").value.trim() : input.value,
+  ).filter(Boolean);
+  return type === "checkbox" ? picked : picked[0] || "";
+}
+
+
+/* ---------- Saving, then going to the thank-you page ---------- */
+
+async function submitEntry(event) {
+  event.preventDefault();
+  $("error").hidden = true;
+
+  const answers = {};
+  for (const question of details.questions) {
+    if (question.type === "heading") continue;
+    answers[question.id] = readAnswer(question);
+    if (question.required && answers[question.id].length === 0) {
+      return showError(`Please answer "${question.title}".`);
+    }
+  }
+
+  $("send").disabled = true;  // prevents saving the same visit twice
+  $("send").textContent = "Saving…";
+  const before = await readSheet();
+  let result;
+  try {
+    result = await callScript(answers);
+  } catch (error) {
+    // The connection broke, so the entry may or may not have arrived.
+    console.error(error);
+    allowSubmit();
+    return showError("We couldn't confirm that this was saved. Check your connection before trying again.");
+  }
+  if (!result.saved) {
+    allowSubmit();
+    return showError(`That didn't save. ${result.error}`);
+  }
+
+  // Saved. Give the sheet a moment to count the new entry, so the thank-you page
+  // opens with up-to-date numbers. Go anyway after about ten seconds.
+  $("send").textContent = "Saved. Adding up the totals…";
+  for (let tries = 0; before && tries < 8; tries++) {
+    const now = await readSheet();
+    if (now && now !== before) break;
+    await wait(1000);
+  }
+  location.replace(THANKS_PAGE);  // replace: the Back button won't reopen a sent form
+}
+
+function allowSubmit() {
+  $("send").disabled = false;
+  $("send").textContent = "Submit";
+}
+
+function showError(text) {
+  $("error").textContent = text;
+  $("error").hidden = false;
+}
+
+async function start() {
+  $("entry").addEventListener("submit", submitEntry);
+  try {
+    details = await callScript();
+    if (details.error) throw new Error(details.error);
+    $("title").textContent = details.title;
+    $("description").textContent = details.description;
+    $("questions").replaceChildren(...details.questions.map(drawQuestion));
+    $("status").hidden = true;
+    $("entry").hidden = false;
+  } catch (error) {
+    console.error(error);
+    $("status").textContent = "The form couldn't be loaded. " +
+      // Show the script's own reason if it gave one, such as an unsupported question.
+      (details?.error || "Refresh the page to try again.");
+  }
+}
+
+start();
+</script>
+</body>
+</html>

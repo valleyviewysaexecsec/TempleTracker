@@ -46,10 +46,12 @@
   }
 
   /* ---------- Headline numbers ---------- */
-  .totals { display: flex; gap: 36px; margin: 0; }
+  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; margin: 0; }
+  .totals div:first-child { grid-column: 1 / -1; }   /* ordinances get their own row */
   .totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
   .totals dt { color: var(--muted); line-height: 1.25; }
-  .totals dd { margin: 0; font-size: 58px; line-height: 1.05; }
+  .totals dd { margin: 0; font-size: 44px; line-height: 1.05; }
+  .totals div:first-child dd { font-size: 64px; }
 
   /* ---------- Temple picture ---------- */
   .temple svg { display: block; width: 100%; height: auto; }
@@ -87,6 +89,15 @@
   button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
   #message { max-width: 1040px; margin: 0 auto 20px; color: var(--muted); }
+  #thanks {
+    max-width: 1040px;
+    margin: 0 auto 28px;
+    padding: 18px 22px;
+    border-radius: 6px;
+    background: var(--stone);
+    font-size: 21px;
+    text-wrap: pretty;
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -94,10 +105,14 @@
 
 <p id="message" role="status">Loading temple stats…</p>
 
+<!-- Only shown when the address ends in ?thanks (see THANKS_MESSAGE below) -->
+<p id="thanks" hidden></p>
+
 <main id="stats" hidden>
   <dl class="totals">
-    <div><dt>ordinances completed</dt><dd id="ordinance-total"></dd></div>
-    <div><dt id="temple-label">temples visited</dt><dd id="temple-total"></dd></div>
+    <div><dt id="ordinance-label"></dt><dd id="ordinance-total"></dd></div>
+    <div><dt id="visit-label"></dt><dd id="visit-total"></dd></div>
+    <div><dt id="temple-label"></dt><dd id="temple-total"></dd></div>
   </dl>
 
   <figure class="temple">
@@ -111,7 +126,7 @@
       <ul id="ordinance-list"></ul>
     </section>
     <section>
-      <h2 id="temples-heading">Temples</h2>
+      <h2 id="temples-heading">Temple visits</h2>
       <ul id="temple-list"></ul>
       <button id="toggle" type="button" aria-expanded="false" aria-controls="temple-list" hidden></button>
     </section>
@@ -130,13 +145,16 @@ const SHEET_URL = "https://docs.google.com/spreadsheets/d/10674zRzqrSc_gO7CNwywQ
 
 // Google only shares the sheet with pages that are on a website. When this file is
 // opened straight from a computer (a file:// address), these saved numbers from
-// December 27, 2026 are shown instead, with a note saying so. Never used online.
+// December 29, 2026 are shown instead, with a note saying so. Never used online.
 const PREVIEW_CSV = `Visited Temples,,,Ordinances completed,
-Name,Total,,Type,Total
-jordan river,1204,,Baptism,669
-provo,669,,Endowment,1232
-salt lake,93,,Initiatory,5
-,,,Sealing,60`;
+Name,Total Visits,,Type,Total
+taylorsville,1,,Baptisms/Confirmations,5`;
+
+// Shown above the stats when the page's address ends in ?thanks, which is the link
+// to use in the Google Form's confirmation message. {ordinances} and {temples} are
+// replaced with live numbers and their words, such as "12 ordinances".
+const THANKS_MESSAGE = "Thank you for your temple service! So far in 2027, " +
+  "you have helped perform {ordinances} at {temples}.";
 
 // How many tiles fill the whole temple. One tile = one ordinance.
 const GOAL = 2027;
@@ -359,6 +377,16 @@ function drawTemple(ordinances, total) {
 
 const colorFor = index => COLORS[index] || EXTRA_COLOR;
 
+// Join a number to the right form of its word: "1 temple", "1,204 ordinances".
+const withWord = (count, one, many) =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
+// Fill in one headline number and the label under it.
+function showTotal(id, count, one, many) {
+  document.getElementById(`${id}-total`).textContent = count.toLocaleString();
+  document.getElementById(`${id}-label`).textContent = count === 1 ? one : many;
+}
+
 // Build one list row. Using textContent keeps odd characters in the sheet harmless.
 function makeRow({ name, count }, color) {
   const row = document.createElement("li");
@@ -390,7 +418,7 @@ function showTemples(temples) {
     const visible = expanded ? temples : temples.slice(0, TOP_COUNT);
     list.replaceChildren(...visible.map(temple => makeRow(temple)));
     const shortened = temples.length > TOP_COUNT && !expanded;
-    heading.textContent = shortened ? `Top ${TOP_COUNT} temples` : "Temples";
+    heading.textContent = shortened ? `Top ${TOP_COUNT} temples by visits` : "Temple visits";
     button.textContent = expanded ? `Show top ${TOP_COUNT}` : `Show all ${temples.length} temples`;
     button.setAttribute("aria-expanded", expanded);
   }
@@ -420,17 +448,26 @@ async function start() {
     const ordinances = readTable(rows, "type");
     const total = ordinances.reduce((sum, item) => sum + item.count, 0);
 
-    document.getElementById("ordinance-total").textContent = total.toLocaleString();
-    document.getElementById("temple-total").textContent = temples.length.toLocaleString();
-    document.getElementById("temple-label").textContent =
-      temples.length === 1 ? "temple visited" : "temples visited";
+    const visits = temples.reduce((sum, item) => sum + item.count, 0);
+
+    showTotal("ordinance", total, "ordinance completed", "ordinances completed");
+    showTotal("visit", visits, "temple visit", "temple visits");
+    showTotal("temple", temples.length, "different temple", "different temples");
+
+    // The thank-you message, for people arriving from the form.
+    const thanks = document.getElementById("thanks");
+    thanks.hidden = !new URLSearchParams(location.search).has("thanks");
+    thanks.textContent = THANKS_MESSAGE
+      .replace("{ordinances}", withWord(total, "ordinance", "ordinances"))
+      .replace("{temples}", withWord(temples.length, "temple", "different temples"));
+
     document.getElementById("ordinance-list")
       .replaceChildren(...ordinances.map((item, i) => makeRow(item, colorFor(i))));
     showTemples(temples);
     drawTemple(ordinances, total);
 
     message.hidden = !isLocalFile;
-    message.textContent = "Preview with saved numbers from December 27, 2026. " +
+    message.textContent = "Preview with saved numbers from December 29, 2026. " +
       "Live numbers from the Google Sheet appear once this page is on a website.";
     document.getElementById("stats").hidden = false;
   } catch (error) {
