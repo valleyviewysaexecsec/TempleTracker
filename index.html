@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Temple Tracker</title>
+<title>Valley View YSA 2,027 Temple Goal</title>
 <style>
   /* ---------- Colors and font: change these to match your site ---------- */
   :root {
@@ -41,6 +41,16 @@
   .record { grid-area: record; }
   .temple { grid-area: temple; margin: 0; }
   .lists  { grid-area: lists; }
+  /* ---------- Page title ---------- */
+  h1 {
+    margin: 0 0 .7em;
+    font-size: 1.32em;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;   /* keeps the lines even when the title wraps */
+  }
+
   /* ---------- Headline numbers ---------- */
   .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; text-align: center; }
   .totals div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
@@ -127,7 +137,9 @@
       grid-template-areas: "totals totals" "temple temple" "lists record";
     }
     .totals dd { font-size: 3.6em; }
-    .temple svg { width: min(100%, 46vh); }   /* leaves room for the lists below */
+    h1 { font-size: 1.75em; }
+    li { padding: .28em 0; }   /* slightly tighter rows, so it all fits on one screen */
+    .temple svg { width: min(100%, 41vh); }   /* leaves room for the lists below */
     .record { flex-direction: column; align-items: stretch; justify-content: flex-start; }
     .record a { flex: none; }
     .qr { order: -1; width: auto; font-size: 1.15em; }
@@ -135,6 +147,7 @@
 
   /* ---------- Screens wider than tall: temple on the left, stats on the right ---------- */
   @media (min-width: 720px) and (orientation: landscape) {
+    h1 { font-size: 1.75em; }
     main {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
       grid-template-rows: auto auto 1fr;
@@ -148,7 +161,10 @@
 
   /* ---------- Wide TVs and monitors: bigger text, large QR code in its own column ---------- */
   @media (min-width: 1200px) and (orientation: landscape) {
-    body { padding: 2.2vw 2.6vw; font-size: max(16px, 1.15vw); }
+    body { padding: 1.5vw 2.6vw; font-size: max(16px, 1.2vw); }
+    h1 { margin-bottom: .6em; font-size: 2em; }
+    li { padding: .3em 0; }
+    section + section { margin-top: 1.1em; }
     main, #message, #thanks { max-width: none; }
     main {
       gap: 1.6vw 3.2vw;
@@ -164,6 +180,8 @@
 </style>
 </head>
 <body>
+
+<h1>Contribute to our Valley View YSA 2,027 temple goal!</h1>
 
 <p id="message" role="status">Loading temple stats…</p>
 
